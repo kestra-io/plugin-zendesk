@@ -2,14 +2,16 @@ package io.kestra.plugin.zendesk;
 
 import java.io.IOException;
 import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
 import java.util.Base64;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import io.kestra.core.exceptions.IllegalVariableEvaluationException;
+import io.kestra.core.http.HttpRequest;
+import io.kestra.core.http.client.HttpClient;
+import io.kestra.core.http.client.configurations.HttpConfiguration;
+import io.kestra.core.http.client.configurations.ProxyConfiguration;
 import io.kestra.core.models.property.Property;
 import io.kestra.core.models.tasks.Task;
 import io.kestra.core.runners.RunContext;
@@ -66,26 +68,48 @@ public abstract class ZendeskConnection extends Task {
     @ToString.Exclude
     private Property<String> oauthToken;
 
+    @Schema(
+        title = "Proxy",
+        description = """
+            HTTP or SOCKS proxy used to reach Zendesk. Set `type` (`HTTP`, `SOCKS` or `DIRECT`), `address` and `port`, \
+            and optionally `username` and `password` for Basic proxy authentication. \
+            When set, it overrides the worker's system proxy."""
+    )
+    @PluginProperty(group = "connection")
+    private ProxyConfiguration proxy;
+
     public <T> T makeCall(RunContext runContext, String body, Class<T> clazz) throws Exception {
-        try (HttpClient client = HttpClient.newHttpClient()) {
+        var configuration = HttpConfiguration.builder()
+            .proxy(this.proxy)
+            .allowFailed(Property.ofValue(true))
+            .build();
+
+        try (var client = HttpClient.builder().runContext(runContext).configuration(configuration).build()) {
             var url = ZENDESK_URL_FORMAT.formatted(
                 normaliseBase(runContext.render(this.domain).as(String.class).orElseThrow())
             );
 
-            HttpRequest request = HttpRequest.newBuilder()
+            var request = HttpRequest.builder()
                 .uri(URI.create(url))
-                .header("Authorization", getAuthorizationHeader(runContext))
-                .header("Content-Type", "application/json; charset=UTF-8")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .method("POST")
+                .addHeader("Authorization", getAuthorizationHeader(runContext))
+                .body(
+                    HttpRequest.StringRequestBody.builder()
+                        .content(body)
+                        .contentType("application/json")
+                        .charset(StandardCharsets.UTF_8)
+                        .build()
+                )
                 .build();
 
-            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+            var response = client.request(request, String.class);
+            var status = response.getStatus().getCode();
 
-            if (response.statusCode() != 201) {
-                throw new IOException("Failed to create ticket. Response: " + response.body());
+            if (status != 201) {
+                throw new IOException("Failed to create ticket (HTTP " + status + "). Response: " + response.getBody());
             }
 
-            return mapper.readValue(response.body(), clazz);
+            return mapper.readValue(response.getBody(), clazz);
         }
     }
 

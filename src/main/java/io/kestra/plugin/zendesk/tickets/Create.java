@@ -106,6 +106,29 @@ import lombok.experimental.SuperBuilder;
                       - FAILED
                       - WARNING
                 """
+        ),
+        @Example(
+            title = "Create a Zendesk ticket through an authenticated HTTP proxy.",
+            full = true,
+            code = """
+                id: zendesk_proxy_flow
+                namespace: company.team
+
+                tasks:
+                  - id: create_ticket
+                    type: io.kestra.plugin.zendesk.tickets.Create
+                    domain: mycompany.zendesk.com
+                    oauthToken: "{{ secret('ZENDESK_OAUTH_TOKEN') }}"
+                    proxy:
+                      type: HTTP
+                      address: proxy.example.com
+                      port: 3128
+                      username: proxy_user
+                      password: "{{ secret('PROXY_PASSWORD') }}"
+                    subject: "Increased 5xx in Demo Service"
+                    description: |
+                      "The number of 5xx has increased beyond the threshold for Demo service."
+                """
         )
     }
 )
