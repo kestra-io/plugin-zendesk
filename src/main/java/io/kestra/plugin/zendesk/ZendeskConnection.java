@@ -35,6 +35,8 @@ public abstract class ZendeskConnection extends Task {
 
     protected final static ObjectMapper mapper = JacksonMapper.ofJson();
 
+    private static final int MAX_ERROR_BODY_LENGTH = 500;
+
     public static final String ZENDESK_URL_FORMAT = "%s/api/v2/tickets.json";
 
     @Schema(
@@ -106,11 +108,31 @@ public abstract class ZendeskConnection extends Task {
             var status = response.getStatus().getCode();
 
             if (status != 201) {
-                throw new IOException("Failed to create ticket (HTTP " + status + "). Response: " + response.getBody());
+                throw new IOException(errorMessage(status, response.getBody()));
             }
 
             return mapper.readValue(response.getBody(), clazz);
         }
+    }
+
+    private static String errorMessage(int status, String body) {
+        var message = new StringBuilder("Failed to create ticket (HTTP " + status + ").");
+
+        if (body != null && !body.isBlank()) {
+            var trimmed = body.strip();
+            var excerpt = trimmed.length() > MAX_ERROR_BODY_LENGTH
+                ? trimmed.substring(0, MAX_ERROR_BODY_LENGTH) + "..."
+                : trimmed;
+            message.append(" Response: ").append(excerpt);
+        }
+
+        if (status == 407) {
+            message.append(" Check `proxy.username` and `proxy.password`.");
+        } else if (status == 401 || status == 403) {
+            message.append(" Check the Zendesk credentials (`username`/`token` or `oauthToken`).");
+        }
+
+        return message.toString();
     }
 
     private String getAuthorizationHeader(RunContext runContext) throws IllegalVariableEvaluationException {
