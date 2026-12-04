@@ -56,7 +56,7 @@ public abstract class ZendeskConnection extends Task {
 
     @Schema(
         title = "Zendesk API token",
-        description = "API token for basic auth; pair it with `username`."
+        description = "API token for basic auth; pair it with `username`. Used only when `oauthToken` is not set."
     )
     @PluginProperty(group = "connection", secret = true)
     @ToString.Exclude
@@ -64,7 +64,7 @@ public abstract class ZendeskConnection extends Task {
 
     @Schema(
         title = "Zendesk OAuth token",
-        description = "Bearer token alternative to username/token; send as Authorization: Bearer."
+        description = "Bearer token alternative to username/token; send as Authorization: Bearer. Takes precedence over `username`/`token` when both are set."
     )
     @PluginProperty(group = "connection", secret = true)
     @ToString.Exclude
@@ -141,10 +141,12 @@ public abstract class ZendeskConnection extends Task {
         return message.toString();
     }
 
-    private String getAuthorizationHeader(RunContext runContext) throws IllegalVariableEvaluationException {
-        var renderedToken = runContext.render(this.token).as(String.class);
+    String getAuthorizationHeader(RunContext runContext) throws IllegalVariableEvaluationException {
         var renderedOauthToken = runContext.render(this.oauthToken).as(String.class);
-        if (renderedToken.isPresent() && !renderedToken.get().isEmpty()) {
+        var renderedToken = runContext.render(this.token).as(String.class);
+        if (renderedOauthToken.isPresent() && !renderedOauthToken.get().isEmpty()) {
+            return "Bearer " + renderedOauthToken.get();
+        } else if (renderedToken.isPresent() && !renderedToken.get().isEmpty()) {
             return "Basic " + Base64
                 .getEncoder()
                 .encodeToString(
@@ -152,8 +154,6 @@ public abstract class ZendeskConnection extends Task {
                         .formatted(runContext.render(this.username).as(String.class).orElse(null), renderedToken.get())
                         .getBytes()
                 );
-        } else if (renderedOauthToken.isPresent() && !renderedOauthToken.get().isEmpty()) {
-            return "Bearer " + renderedOauthToken.get();
         }
 
         throw new IllegalArgumentException("Authentication details are missing");
