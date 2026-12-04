@@ -203,6 +203,19 @@ class ZendeskProxyTest {
     }
 
     @Test
+    void shouldFailWithActionableMessageOnEmptyCreatedBody() {
+        stubBody.set("");
+
+        var exception = assertThrows(
+            Exception.class,
+            () -> task(null).build().run(runContextFactory.of())
+        );
+
+        assertThat(exception.getMessage(), containsString("HTTP 201 with an empty body"));
+        assertThat(exception.getMessage(), containsString("`domain`"));
+    }
+
+    @Test
     void shouldCallDirectlyWithoutProxy() throws Exception {
         var output = task(null).build().run(runContextFactory.of());
 

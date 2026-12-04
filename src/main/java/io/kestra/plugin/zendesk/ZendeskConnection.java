@@ -111,6 +111,12 @@ public abstract class ZendeskConnection extends Task {
                 throw new IOException(errorMessage(status, response.getBody()));
             }
 
+            if (response.getBody() == null || response.getBody().isBlank()) {
+                throw new IOException(
+                    "Zendesk returned HTTP 201 with an empty body. Check that `domain` points to the Zendesk API and not to a proxy or gateway page."
+                );
+            }
+
             return mapper.readValue(response.getBody(), clazz);
         }
     }
